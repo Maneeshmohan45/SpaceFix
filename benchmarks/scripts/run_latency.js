@@ -11,9 +11,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
-import { SymSpell } from "../../extension/content/engine/symspell.js";
-import { CandidateRanker } from "../../extension/content/engine/ranking.js";
+import BinaryIndex from "../../src/shared/content/engine/binary_index.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
+import { SymSpell } from "../../src/shared/content/engine/symspell.js";
+import { CandidateRanker } from "../../src/shared/content/engine/ranking.js";
 
 function percentile(sortedArr, p) {
   if (sortedArr.length === 0) return 0;
@@ -22,41 +23,39 @@ function percentile(sortedArr, p) {
 }
 
 export function runLatencyBenchmark() {
-  console.log("=" * 70);
-  console.log("Stage 3: Comprehensive Latency Profiler");
-  console.log("=" * 70);
+  console.log("=".repeat(70));
+  console.log("Stage 3 / Phase 2: Comprehensive Latency Profiler");
+  console.log("=".repeat(70));
 
   // -------------------------------------------------------------
   // PART 1: ASSET INITIALIZATION / LOAD TIME (One-Time Startup)
   // -------------------------------------------------------------
+  const binPath = path.resolve("src/shared/assets/spacefix_index.bin");
+  const raw = fs.readFileSync(binPath);
+  const arrayBuf = raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+    ? raw.buffer
+    : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+
   const t0 = performance.now();
-  const dictPath = path.resolve("extension/assets/dictionary.json");
-  const indexPath = path.resolve("extension/assets/symspell_index.json");
+  const binView = BinaryIndex.parseBinaryIndex(arrayBuf);
+  const tParsed = performance.now();
 
-  const dictData = JSON.parse(fs.readFileSync(dictPath, "utf-8"));
-  const tDictLoaded = performance.now();
-
-  const indexData = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
-  const tIndexLoaded = performance.now();
-
-  const dict = new Dictionary(dictData);
-  const sym = new SymSpell(indexData.words, indexData.deletes, dictData);
+  const dict = new Dictionary(binView);
+  const sym = new SymSpell(binView);
   const ranker = new CandidateRanker();
   const tEngineReady = performance.now();
 
   const startupMetrics = {
-    dictLoadMs: tDictLoaded - t0,
-    indexLoadMs: tIndexLoaded - tDictLoaded,
-    engineConstructionMs: tEngineReady - tIndexLoaded,
+    parseBinaryMs: tParsed - t0,
+    engineConstructionMs: tEngineReady - tParsed,
     totalStartupMs: tEngineReady - t0
   };
 
-  console.log("\n[1] Asset Initialization / Startup Time (One-Time at Browser Start):");
-  console.log(`  dictionary.json (1.46MB) read & parse:   ${startupMetrics.dictLoadMs.toFixed(2)} ms`);
-  console.log(`  symspell_index.json (13.9MB) read & parse: ${startupMetrics.indexLoadMs.toFixed(2)} ms`);
-  console.log(`  In-memory engine initialization:         ${startupMetrics.engineConstructionMs.toFixed(2)} ms`);
+  console.log("\n[1] Asset Initialization / Zero-Copy Mapping Time:");
+  console.log(`  spacefix_index.bin TypedArray mapping:   ${startupMetrics.parseBinaryMs.toFixed(3)} ms`);
+  console.log(`  In-memory engine wrapper setup:          ${startupMetrics.engineConstructionMs.toFixed(3)} ms`);
   console.log(`  -------------------------------------------------------------`);
-  console.log(`  TOTAL ONE-TIME STARTUP DURATION:         ${startupMetrics.totalStartupMs.toFixed(2)} ms`);
+  console.log(`  TOTAL ONE-TIME INIT DURATION:            ${startupMetrics.totalStartupMs.toFixed(3)} ms`);
 
   // -------------------------------------------------------------
   // PART 2: RUNTIME PER-WORD CORRECTION LATENCY (Active Typing)

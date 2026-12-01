@@ -80,15 +80,31 @@ class ContentScriptOrchestrator {
     }
   }
 
-  initialize(dictData, indexData) {
+  initialize(indexOrDictData, optionalIndexData = null) {
+    const BinIdx = globalThis.SpaceFix?.BinaryIndex || (typeof require === "function" ? require("./engine/binary_index.js") : null);
     const DictClass = globalThis.SpaceFix?.Dictionary || globalThis.SpellCorrector?.Dictionary || (typeof Dictionary !== "undefined" ? Dictionary : null);
     const SymClass = globalThis.SpaceFix?.SymSpell || globalThis.SpellCorrector?.SymSpell || (typeof SymSpell !== "undefined" ? SymSpell : null);
     const RankerClass = globalThis.SpaceFix?.CandidateRanker || globalThis.SpellCorrector?.CandidateRanker || (typeof CandidateRanker !== "undefined" ? CandidateRanker : null);
 
-    this.dict = new DictClass(dictData);
-    this.sym = new SymClass(indexData.words, indexData.deletes, dictData);
+    if (indexOrDictData instanceof ArrayBuffer || (BinIdx && indexOrDictData && indexOrDictData.magic === BinIdx.SPFX_MAGIC)) {
+      const binView = indexOrDictData instanceof ArrayBuffer ? BinIdx.parseBinaryIndex(indexOrDictData) : indexOrDictData;
+      if (!binView) {
+        this.isInitialized = false;
+        return false;
+      }
+      this.dict = new DictClass(binView);
+      this.sym = new SymClass(binView);
+    } else if (optionalIndexData) {
+      this.dict = new DictClass(indexOrDictData);
+      this.sym = new SymClass(optionalIndexData.words, optionalIndexData.deletes, indexOrDictData);
+    } else {
+      this.isInitialized = false;
+      return false;
+    }
+
     this.ranker = new RankerClass();
     this.isInitialized = true;
+    return true;
   }
 
   handleKeyDown(event) {
@@ -132,10 +148,6 @@ class ContentScriptOrchestrator {
     if (event.key === " ") {
       if (this.undoManager) this.undoManager.clear();
 
-      if (this.exclusions && this.exclusions.isElementExcluded(target)) {
-        return;
-      }
-
       const tagName = target.tagName ? target.tagName.toLowerCase() : "";
       const isInputOrTextarea = tagName === "input" || tagName === "textarea";
       const isContentEditable = !isInputOrTextarea && Boolean(
@@ -145,6 +157,10 @@ class ContentScriptOrchestrator {
       );
 
       if (!isInputOrTextarea && !isContentEditable) {
+        return;
+      }
+
+      if (this.exclusions && this.exclusions.isElementExcluded(target)) {
         return;
       }
 
@@ -239,53 +255,77 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { ContentScriptOrchestrator };
 }
 
-// Fix [HIGH-03]: Lazy-initialize on first focusin event (0ms impact on page load!)
+// Phase 2: True focus-only lazy initialization + enabled pre-fetch guard (0 MB on passive/disabled tabs)
 if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getURL) {
   let isInitializing = false;
   let orchestratorInstance = null;
+
+  function isEditableTarget(el) {
+    let t = el;
+    if (t && t.nodeType === 3) t = t.parentElement;
+    if (!t) return false;
+    const tag = t.tagName ? t.tagName.toLowerCase() : "";
+    return tag === "input" ||
+           tag === "textarea" ||
+           Boolean(t.isContentEditable) ||
+           Boolean(t.closest && t.closest('[contenteditable="true"]'));
+  }
+
+  function isExtensionEnabledInStorage() {
+    return new Promise((resolve) => {
+      if (!chrome.storage || !chrome.storage.local) {
+        resolve(true);
+        return;
+      }
+      try {
+        chrome.storage.local.get(["enabled"], (res) => {
+          resolve(!res || res.enabled !== false);
+        });
+      } catch {
+        resolve(true);
+      }
+    });
+  }
 
   async function triggerLazyInit() {
     if (orchestratorInstance || isInitializing) return;
     isInitializing = true;
 
     try {
-      const dictUrl = chrome.runtime.getURL("assets/dictionary.json");
-      const indexUrl = chrome.runtime.getURL("assets/symspell_index.json");
+      const enabled = await isExtensionEnabledInStorage();
+      if (!enabled || orchestratorInstance) return;
 
-      const [dictResp, indexResp] = await Promise.all([
-        fetch(dictUrl),
-        fetch(indexUrl)
-      ]);
+      const indexUrl = chrome.runtime.getURL("assets/spacefix_index.bin");
+      const resp = await fetch(indexUrl);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status} loading spacefix_index.bin`);
+      }
 
-      const dictData = await dictResp.json();
-      const indexData = await indexResp.json();
+      const buf = await resp.arrayBuffer();
+      const BinIdx = globalThis.SpaceFix?.BinaryIndex;
+      const binView = BinIdx ? BinIdx.parseBinaryIndex(buf) : null;
+      if (!binView) {
+        console.warn("SpaceFix: invalid spacefix_index.bin; staying inactive on this tab.");
+        return;
+      }
 
-      orchestratorInstance = new ContentScriptOrchestrator();
-      orchestratorInstance.initialize(dictData, indexData);
+      const instance = new ContentScriptOrchestrator();
+      if (!instance.initialize(binView)) return;
+      orchestratorInstance = instance;
       orchestratorInstance.attachListeners();
 
-      console.log("%c⚡ SpaceFix V1 active & listening", "color: #38bdf8; font-weight: bold;");
+      console.log("%c⚡ SpaceFix active (binary SPFX v2, zero-copy)", "color: #38bdf8; font-weight: bold;");
     } catch (err) {
-      console.warn("SpaceFix V1 lazy initialization failed:", err);
+      console.warn("SpaceFix lazy initialization failed:", err);
     } finally {
       isInitializing = false;
     }
   }
 
-  // Trigger immediately on interaction with any editable element (piercing Shadow DOM)
   function handleEditableInteraction(e) {
     if (orchestratorInstance) return;
-    let t = (e.composedPath && e.composedPath()[0]) || e.target;
-    if (t && t.nodeType === 3) t = t.parentElement;
-    if (!t) return;
-
-    const tag = t.tagName ? t.tagName.toLowerCase() : "";
-    const isEditable = tag === "input" || 
-                       tag === "textarea" || 
-                       Boolean(t.isContentEditable) || 
-                       Boolean(t.closest && t.closest('[contenteditable="true"]'));
-
-    if (isEditable) {
+    const rawTarget = (e.composedPath && e.composedPath()[0]) || e.target;
+    if (isEditableTarget(rawTarget)) {
       triggerLazyInit();
     }
   }
@@ -293,10 +333,19 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getURL) {
   document.addEventListener("focusin", handleEditableInteraction, { capture: true });
   document.addEventListener("pointerdown", handleEditableInteraction, { capture: true });
 
-  // Fallback: Also proactively trigger after short idle (800ms) so engine is ready when user starts typing
-  if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(() => triggerLazyInit(), { timeout: 800 });
-  } else {
-    setTimeout(triggerLazyInit, 800);
+  // Wake cleanly if page already autofocused an editable box before document_idle
+  if (typeof document !== "undefined" && isEditableTarget(document.activeElement)) {
+    triggerLazyInit();
+  }
+
+  // Wake cleanly if user toggles enabled false -> true while an editable input is focused
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.enabled?.newValue === true && !orchestratorInstance) {
+        if (typeof document !== "undefined" && isEditableTarget(document.activeElement)) {
+          triggerLazyInit();
+        }
+      }
+    });
   }
 }

@@ -3,13 +3,33 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { ContentScriptOrchestrator } from "../../extension/content/content_script.js";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
-import { SymSpell } from "../../extension/content/engine/symspell.js";
-import { CandidateRanker } from "../../extension/content/engine/ranking.js";
-import { UndoManager } from "../../extension/content/undo_manager.js";
-import { ExclusionsGuard } from "../../extension/content/dom/exclusions.js";
-import { StandardInputHandler } from "../../extension/content/dom/input_handler.js";
+import BinaryIndex from "../../src/shared/content/engine/binary_index.js";
+import { ContentScriptOrchestrator } from "../../src/shared/content/content_script.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
+import { SymSpell } from "../../src/shared/content/engine/symspell.js";
+import { CandidateRanker } from "../../src/shared/content/engine/ranking.js";
+import { UndoManager } from "../../src/shared/content/undo_manager.js";
+import { ExclusionsGuard } from "../../src/shared/content/dom/exclusions.js";
+import { StandardInputHandler } from "../../src/shared/content/dom/input_handler.js";
+
+function loadTestOrchestrator() {
+  const raw = fs.readFileSync(path.resolve("src/shared/assets/spacefix_index.bin"));
+  const ab = raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+    ? raw.buffer
+    : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const binView = BinaryIndex.parseBinaryIndex(ab);
+
+  const orchestrator = new ContentScriptOrchestrator({
+    dictionary: new Dictionary(binView),
+    symspell: new SymSpell(binView),
+    ranker: new CandidateRanker(),
+    undoManager: new UndoManager(),
+    exclusions: new ExclusionsGuard(),
+    inputHandler: new StandardInputHandler()
+  });
+  orchestrator.isInitialized = true;
+  return orchestrator;
+}
 
 class MockDomInput {
   constructor(tag = "TEXTAREA", attrs = {}) {
@@ -54,18 +74,7 @@ function createKeyboardEvent(key, target) {
 }
 
 test("DOM Integration: Full End-to-End Spacebar Correction & Undo", () => {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
-
-  const orchestrator = new ContentScriptOrchestrator({
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
-    ranker: new CandidateRanker(),
-    undoManager: new UndoManager(),
-    exclusions: new ExclusionsGuard(),
-    inputHandler: new StandardInputHandler()
-  });
-  orchestrator.isInitialized = true;
+  const orchestrator = loadTestOrchestrator();
 
   const input = new MockDomInput("TEXTAREA");
 
@@ -97,18 +106,7 @@ test("DOM Integration: Full End-to-End Spacebar Correction & Undo", () => {
 });
 
 test("DOM Integration: Repeated Typing (Multiple words in sequence)", () => {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
-
-  const orchestrator = new ContentScriptOrchestrator({
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
-    ranker: new CandidateRanker(),
-    undoManager: new UndoManager(),
-    exclusions: new ExclusionsGuard(),
-    inputHandler: new StandardInputHandler()
-  });
-  orchestrator.isInitialized = true;
+  const orchestrator = loadTestOrchestrator();
 
   const input = new MockDomInput("TEXTAREA");
 
@@ -141,18 +139,7 @@ test("DOM Integration: Repeated Typing (Multiple words in sequence)", () => {
 });
 
 test("DOM Integration: Strict Exclusions (Password & Code fields)", () => {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
-
-  const orchestrator = new ContentScriptOrchestrator({
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
-    ranker: new CandidateRanker(),
-    undoManager: new UndoManager(),
-    exclusions: new ExclusionsGuard(),
-    inputHandler: new StandardInputHandler()
-  });
-  orchestrator.isInitialized = true;
+  const orchestrator = loadTestOrchestrator();
 
   // 1. Password input
   const pwdInput = new MockDomInput("INPUT", { type: "password" });
@@ -168,18 +155,7 @@ test("DOM Integration: Strict Exclusions (Password & Code fields)", () => {
 });
 
 test("DOM Integration: End-to-End Latency Measurement (500 cycles)", () => {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
-
-  const orchestrator = new ContentScriptOrchestrator({
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
-    ranker: new CandidateRanker(),
-    undoManager: new UndoManager(),
-    exclusions: new ExclusionsGuard(),
-    inputHandler: new StandardInputHandler()
-  });
-  orchestrator.isInitialized = true;
+  const orchestrator = loadTestOrchestrator();
 
   const testTypos = ["speling", "hllo", "teh", "wrok", "definately", "recieved", "beleive", "foward"];
   const latencies = [];
@@ -212,18 +188,7 @@ test("DOM Integration: End-to-End Latency Measurement (500 cycles)", () => {
 });
 
 test("DOM Integration: Shadow DOM Piercing (YouTube search box simulation)", () => {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
-
-  const orchestrator = new ContentScriptOrchestrator({
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
-    ranker: new CandidateRanker(),
-    undoManager: new UndoManager(),
-    exclusions: new ExclusionsGuard(),
-    inputHandler: new StandardInputHandler()
-  });
-  orchestrator.isInitialized = true;
+  const orchestrator = loadTestOrchestrator();
 
   // Real YouTube input inside shadow root: id="search", spellcheck="false"
   const innerInput = new MockDomInput("INPUT", { id: "search", type: "text", spellcheck: "false" });

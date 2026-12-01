@@ -32,3 +32,4 @@ data_pipeline/output/temp_*
 extension/assets/*.zip
 *.zip
 SpaceFix-Firefox-AMO-Submission-Kit/
+dist/

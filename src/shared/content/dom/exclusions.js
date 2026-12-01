@@ -50,9 +50,15 @@ class ExclusionsGuard {
       if (!element) return true;
     }
 
+    if (typeof element.getAttribute !== "function" && element.nodeType !== undefined && element.nodeType !== 1) {
+      return false;
+    }
+
+    const getAttr = (name) => (typeof element.getAttribute === "function" ? element.getAttribute(name) : null);
+
     const tagName = element.tagName ? element.tagName.toLowerCase() : "";
     if (tagName === "input") {
-      const inputType = (element.getAttribute("type") || "text").toLowerCase();
+      const inputType = (getAttr("type") || "text").toLowerCase();
       if (this.excludedInputTypes.has(inputType)) {
         return true;
       }
@@ -60,21 +66,21 @@ class ExclusionsGuard {
 
     // Check spellcheck="false" ONLY if it is not a search box or contenteditable editor
     // (Search engines like YouTube/Google and chat interfaces set spellcheck="false" to suppress browser squiggles)
-    if (element.getAttribute && element.getAttribute("spellcheck") === "false") {
-      const elId = element.id || (element.getAttribute && element.getAttribute("id")) || "";
-      const isSearchOrPrompt = elId === "search" || 
-                               elId === "prompt-textarea" || 
-                               element.getAttribute("type") === "search" || 
-                               element.getAttribute("name") === "search_query" || 
-                               element.getAttribute("role") === "combobox" || 
-                               Boolean(element.isContentEditable) || 
+    if (getAttr("spellcheck") === "false") {
+      const elId = element.id || getAttr("id") || "";
+      const isSearchOrPrompt = elId === "search" ||
+                               elId === "prompt-textarea" ||
+                               getAttr("type") === "search" ||
+                               getAttr("name") === "search_query" ||
+                               getAttr("role") === "combobox" ||
+                               Boolean(element.isContentEditable) ||
                                Boolean(element.closest && element.closest('[contenteditable="true"]'));
       if (!isSearchOrPrompt) {
         return true;
       }
     }
 
-    const autocomplete = (element.getAttribute("autocomplete") || "").toLowerCase();
+    const autocomplete = (getAttr("autocomplete") || "").toLowerCase();
     if (autocomplete.includes("password")) {
       return true;
     }

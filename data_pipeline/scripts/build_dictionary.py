@@ -133,10 +133,10 @@ def build_curated_dictionary(
         if name not in final_dict:
             final_dict[name] = freq_table.get(name, 5_000_000)
 
-    # 4. Include punctuated contractions
+    # 4. Include punctuated contractions (canonical lowercase to match runtime casefolding)
     for unpunctuated, punctuated in contractions.items():
         base_freq = freq_table.get(unpunctuated, 10_000_000)
-        final_dict[punctuated] = base_freq
+        final_dict[punctuated.lower()] = base_freq
 
     print(f"\nFinal curated dictionary size: {len(final_dict):,} words")
     return final_dict
@@ -153,9 +153,7 @@ def main():
     contractions_file = os.path.join(root_dir, "data_pipeline", "raw_wordlists", "contractions.json")
 
     output_dir = os.path.join(root_dir, "data_pipeline", "output")
-    extension_assets_dir = os.path.join(root_dir, "extension", "assets")
     os.makedirs(output_dir, exist_ok=True)
-    os.makedirs(extension_assets_dir, exist_ok=True)
 
     dictionary = build_curated_dictionary(
         scowl_dir, freq_file, slang_file, contractions_file,
@@ -170,12 +168,7 @@ def main():
 
     size_mb = os.path.getsize(output_path) / (1024 * 1024)
     print(f"Dictionary saved to {output_path} ({size_mb:.2f} MB)")
-
-    # Also mirror to extension assets
-    ext_path = os.path.join(extension_assets_dir, "dictionary.json")
-    with open(ext_path, "w", encoding="utf-8") as f:
-        json.dump(dictionary, f, separators=(",", ":"))
-    print(f"Mirrored to extension assets: {ext_path}")
+    print("Run data_pipeline/scripts/build_symspell_index.py to compile unified spacefix_index.bin for src/shared/assets/.")
 
 if __name__ == "__main__":
     main()

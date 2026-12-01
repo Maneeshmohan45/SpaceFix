@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SymSpell } from "../../extension/content/engine/symspell.js";
+import { SymSpell } from "../../src/shared/content/engine/symspell.js";
 
 test("SymSpell: Damerau-Levenshtein distance", () => {
   const sym = new SymSpell();

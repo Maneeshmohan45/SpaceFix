@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ExclusionsGuard } from "../../extension/content/dom/exclusions.js";
+import { ExclusionsGuard } from "../../src/shared/content/dom/exclusions.js";
 
 // Mock HTML element helper
 function mockElement(tag, attrs = {}, classList = []) {

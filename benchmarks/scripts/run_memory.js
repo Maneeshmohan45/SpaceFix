@@ -1,70 +1,82 @@
 /**
- * Stage 3 Benchmark: V8 Heap Memory Profiler
- * Accurately measures the actual resident V8 heap allocation of the engine in RAM.
+ * Stage 3 / Phase 2 Benchmark: Honest Resident Memory Profiler
+ * Tracks both V8 JS heap (`heapUsed`) and off-heap TypedArray backing stores (`arrayBuffers` / `external`).
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
-import { SymSpell } from "../../extension/content/engine/symspell.js";
-import { CandidateRanker } from "../../extension/content/engine/ranking.js";
+import BinaryIndex from "../../src/shared/content/engine/binary_index.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
+import { SymSpell } from "../../src/shared/content/engine/symspell.js";
+import { CandidateRanker } from "../../src/shared/content/engine/ranking.js";
 
-function getHeapMb() {
-  return process.memoryUsage().heapUsed / (1024 * 1024);
+function readMemSnapshotMb() {
+  const m = process.memoryUsage();
+  return {
+    heapUsedMb: m.heapUsed / (1024 * 1024),
+    arrayBuffersMb: (m.arrayBuffers || 0) / (1024 * 1024),
+    externalMb: (m.external || 0) / (1024 * 1024),
+    residentEngineMb: (m.heapUsed + (m.arrayBuffers || 0)) / (1024 * 1024)
+  };
+}
+
+function toAlignedArrayBuffer(nodeBuf) {
+  if (nodeBuf.byteOffset === 0 && nodeBuf.byteLength === nodeBuf.buffer.byteLength) {
+    return nodeBuf.buffer;
+  }
+  return nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength);
 }
 
 export function runMemoryBenchmark() {
-  console.log("=" * 70);
-  console.log("Stage 3: V8 Heap Memory Allocation Profiler");
-  console.log("=" * 70);
+  console.log("=".repeat(70));
+  console.log("Stage 3 / Phase 2: Honest V8 Heap + ArrayBuffer Memory Profiler");
+  console.log("=".repeat(70));
 
-  // Trigger GC if available or record initial baseline
-  const baselineHeap = getHeapMb();
+  const baseline = readMemSnapshotMb();
+  const binPath = path.resolve("src/shared/assets/spacefix_index.bin");
 
-  const dictPath = path.resolve("extension/assets/dictionary.json");
-  const indexPath = path.resolve("extension/assets/symspell_index.json");
+  // Step 1: Read unified binary asset into a single ArrayBuffer
+  const rawBuf = fs.readFileSync(binPath);
+  const arrayBuf = toAlignedArrayBuffer(rawBuf);
+  const afterRead = readMemSnapshotMb();
 
-  // Step 1: Read and parse dictionary
-  const dictData = JSON.parse(fs.readFileSync(dictPath, "utf-8"));
-  const afterDictJson = getHeapMb();
-
-  // Step 2: Read and parse symspell index
-  const indexData = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
-  const afterIndexJson = getHeapMb();
-
-  // Step 3: Instantiate Engine classes (Maps, Sets, Class wrappers)
-  const dict = new Dictionary(dictData);
-  const sym = new SymSpell(indexData.words, indexData.deletes, dictData);
+  // Step 2: Zero-copy TypedArray mapping + Engine instantiation
+  const binView = BinaryIndex.parseBinaryIndex(arrayBuf);
+  const dict = new Dictionary(binView);
+  const sym = new SymSpell(binView);
   const ranker = new CandidateRanker();
-  const afterEngineInit = getHeapMb();
+  // Retain references until after measurement
+  if (!dict || !sym || !ranker) throw new Error("Engine initialization failed");
+
+  const afterInit = readMemSnapshotMb();
 
   const metrics = {
-    baselineHeapMb: baselineHeap,
-    afterDictJsonMb: afterDictJson,
-    dictDeltaMb: afterDictJson - baselineHeap,
-    afterIndexJsonMb: afterIndexJson,
-    indexDeltaMb: afterIndexJson - afterDictJson,
-    afterEngineInitMb: afterEngineInit,
-    engineDeltaMb: afterEngineInit - afterIndexJson,
-    totalNetHeapUsedMb: afterEngineInit - baselineHeap
+    baselineHeapMb: baseline.heapUsedMb,
+    baselineArrayBuffersMb: baseline.arrayBuffersMb,
+    afterReadArrayBuffersMb: afterRead.arrayBuffersMb,
+    afterEngineInitHeapMb: afterInit.heapUsedMb,
+    afterEngineInitArrayBuffersMb: afterInit.arrayBuffersMb,
+    heapUsedDeltaMb: afterInit.heapUsedMb - baseline.heapUsedMb,
+    arrayBuffersDeltaMb: afterInit.arrayBuffersMb - baseline.arrayBuffersMb,
+    externalDeltaMb: afterInit.externalMb - baseline.externalMb,
+    totalNetMemoryMb: (afterInit.heapUsedMb - baseline.heapUsedMb) + (afterInit.arrayBuffersMb - baseline.arrayBuffersMb),
+    // Backward-compatible summary key
+    totalNetHeapUsedMb: afterInit.heapUsedMb - baseline.heapUsedMb
   };
 
-  console.log("\n[1] Physical File Sizes on Disk:");
-  console.log(`  dictionary.json:         ${(fs.statSync(dictPath).size / (1024 * 1024)).toFixed(2)} MB`);
-  console.log(`  symspell_index.json:     ${(fs.statSync(indexPath).size / (1024 * 1024)).toFixed(2)} MB`);
+  console.log("\n[1] Physical Asset Size on Disk:");
+  console.log(`  spacefix_index.bin:      ${(fs.statSync(binPath).size / (1024 * 1024)).toFixed(2)} MiB`);
 
-  console.log("\n[2] Real V8 Heap Memory Allocation:");
-  console.log(`  Initial V8 Heap Baseline: ${metrics.baselineHeapMb.toFixed(2)} MB`);
-  console.log(`  + dictionary.json JSON:   +${metrics.dictDeltaMb.toFixed(2)} MB (Subtotal: ${metrics.afterDictJsonMb.toFixed(2)} MB)`);
-  console.log(`  + symspell_index.json:    +${metrics.indexDeltaMb.toFixed(2)} MB (Subtotal: ${metrics.afterIndexJsonMb.toFixed(2)} MB)`);
-  console.log(`  + Engine In-Memory Maps:  +${metrics.engineDeltaMb.toFixed(2)} MB (Final Heap: ${metrics.afterEngineInitMb.toFixed(2)} MB)`);
+  console.log("\n[2] Real Resident Memory Allocation (V8 Heap + Off-Heap ArrayBuffer):");
+  console.log(`  Baseline (Heap + AB):    ${baseline.residentEngineMb.toFixed(2)} MB (Heap: ${baseline.heapUsedMb.toFixed(2)}, AB: ${baseline.arrayBuffersMb.toFixed(2)})`);
+  console.log(`  + ArrayBuffer Delta:     +${metrics.arrayBuffersDeltaMb.toFixed(2)} MB`);
+  console.log(`  + JS Heap Delta:         +${metrics.heapUsedDeltaMb.toFixed(2)} MB`);
   console.log(`  -------------------------------------------------------------`);
-  console.log(`  TOTAL RESIDENT V8 HEAP EXPANSION: ${metrics.totalNetHeapUsedMb.toFixed(2)} MB`);
+  console.log(`  TOTAL RESIDENT EXPANSION (heapUsed + arrayBuffers): ${metrics.totalNetMemoryMb.toFixed(2)} MB`);
 
   return metrics;
 }
 
-// Run if called directly
 if (process.argv[1] && process.argv[1].endsWith("run_memory.js")) {
   runMemoryBenchmark();
 }

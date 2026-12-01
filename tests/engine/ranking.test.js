@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CandidateRanker } from "../../extension/content/engine/ranking.js";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
+import { CandidateRanker } from "../../src/shared/content/engine/ranking.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
 
 test("CandidateRanker: Distance-1 always beats Distance-2", () => {
   const ranker = new CandidateRanker();

@@ -2,21 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Dictionary } from "../extension/content/engine/dictionary.js";
-import { SymSpell } from "../extension/content/engine/symspell.js";
-import { CandidateRanker } from "../extension/content/engine/ranking.js";
-import { CONTRACTIONS_MAP } from "../extension/content/engine/contractions.js";
-import { UndoManager } from "../extension/content/undo_manager.js";
-import { ExclusionsGuard } from "../extension/content/dom/exclusions.js";
-import { StandardInputHandler } from "../extension/content/dom/input_handler.js";
-import { ContentScriptOrchestrator } from "../extension/content/content_script.js";
+import BinaryIndex from "../src/shared/content/engine/binary_index.js";
+import { Dictionary } from "../src/shared/content/engine/dictionary.js";
+import { SymSpell } from "../src/shared/content/engine/symspell.js";
+import { CandidateRanker } from "../src/shared/content/engine/ranking.js";
+import { CONTRACTIONS_MAP } from "../src/shared/content/engine/contractions.js";
+import { UndoManager } from "../src/shared/content/undo_manager.js";
+import { ExclusionsGuard } from "../src/shared/content/dom/exclusions.js";
+import { StandardInputHandler } from "../src/shared/content/dom/input_handler.js";
+import { ContentScriptOrchestrator } from "../src/shared/content/content_script.js";
 
 function getEngine() {
-  const dictData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/dictionary.json"), "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(path.resolve("extension/assets/symspell_index.json"), "utf-8"));
+  const raw = fs.readFileSync(path.resolve("src/shared/assets/spacefix_index.bin"));
+  const ab = raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+    ? raw.buffer
+    : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const binView = BinaryIndex.parseBinaryIndex(ab);
 
-  const dict = new Dictionary(dictData);
-  const sym = new SymSpell(indexData.words, indexData.deletes, dictData);
+  const dict = new Dictionary(binView);
+  const sym = new SymSpell(binView);
   const ranker = new CandidateRanker();
   const undoManager = new UndoManager();
   const exclusions = new ExclusionsGuard();

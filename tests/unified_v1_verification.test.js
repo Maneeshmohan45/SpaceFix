@@ -2,23 +2,27 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { ContentScriptOrchestrator } from '../extension/content/content_script.js';
-import { CONTRACTIONS_MAP } from '../extension/content/engine/contractions.js';
-import { Dictionary } from '../extension/content/engine/dictionary.js';
-import { SymSpell } from '../extension/content/engine/symspell.js';
-import { CandidateRanker } from '../extension/content/engine/ranking.js';
-import { StandardInputHandler } from '../extension/content/dom/input_handler.js';
-import { ExclusionsGuard } from '../extension/content/dom/exclusions.js';
-import { UndoManager } from '../extension/content/undo_manager.js';
+import BinaryIndex from '../src/shared/content/engine/binary_index.js';
+import { ContentScriptOrchestrator } from '../src/shared/content/content_script.js';
+import { CONTRACTIONS_MAP } from '../src/shared/content/engine/contractions.js';
+import { Dictionary } from '../src/shared/content/engine/dictionary.js';
+import { SymSpell } from '../src/shared/content/engine/symspell.js';
+import { CandidateRanker } from '../src/shared/content/engine/ranking.js';
+import { StandardInputHandler } from '../src/shared/content/dom/input_handler.js';
+import { ExclusionsGuard } from '../src/shared/content/dom/exclusions.js';
+import { UndoManager } from '../src/shared/content/undo_manager.js';
 
-const dictData = JSON.parse(fs.readFileSync('./extension/assets/dictionary.json', 'utf8'));
-const indexData = JSON.parse(fs.readFileSync('./extension/assets/symspell_index.json', 'utf8'));
+const rawBin = fs.readFileSync('./src/shared/assets/spacefix_index.bin');
+const abBin = rawBin.byteOffset === 0 && rawBin.byteLength === rawBin.buffer.byteLength
+  ? rawBin.buffer
+  : rawBin.buffer.slice(rawBin.byteOffset, rawBin.byteOffset + rawBin.byteLength);
+const binView = BinaryIndex.parseBinaryIndex(abBin);
 
 function createHarness() {
   const orchestrator = new ContentScriptOrchestrator({
     contractionsMap: CONTRACTIONS_MAP,
-    dictionary: new Dictionary(dictData),
-    symspell: new SymSpell(indexData.words, indexData.deletes, dictData),
+    dictionary: new Dictionary(binView),
+    symspell: new SymSpell(binView),
     ranker: new CandidateRanker(),
     inputHandler: new StandardInputHandler(),
     exclusions: new ExclusionsGuard(),

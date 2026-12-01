@@ -1,17 +1,20 @@
 """
-Stage 1 Automated Test Suite
-Verifies Dictionary and SymSpell Index integrity, formatting, coverage, and memory limits.
+Stage 1 & Phase 2 Data Pipeline Automated Test Suite
+Verifies Dictionary, SymSpell JSON baseline, and unified SPFX binary index invariants.
 """
 
-import os
 import json
+import os
+import struct
 import pytest
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DICT_PATH = os.path.join(ROOT_DIR, "data_pipeline", "output", "dictionary.json")
 INDEX_PATH = os.path.join(ROOT_DIR, "data_pipeline", "output", "symspell_index.json")
-EXT_DICT_PATH = os.path.join(ROOT_DIR, "extension", "assets", "dictionary.json")
-EXT_INDEX_PATH = os.path.join(ROOT_DIR, "extension", "assets", "symspell_index.json")
+BIN_PATH = os.path.join(ROOT_DIR, "data_pipeline", "output", "spacefix_index.bin")
+EXT_BIN_PATH = os.path.join(ROOT_DIR, "src", "shared", "assets", "spacefix_index.bin")
+SHARED_ASSETS_DIR = os.path.join(ROOT_DIR, "src", "shared", "assets")
+
 
 @pytest.fixture(scope="module")
 def dictionary_data():
@@ -19,21 +22,25 @@ def dictionary_data():
     with open(DICT_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
 
+
 @pytest.fixture(scope="module")
 def index_data():
     assert os.path.exists(INDEX_PATH), f"Index file missing: {INDEX_PATH}"
     with open(INDEX_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
 
+
 def test_dictionary_vocabulary_bounds(dictionary_data):
     """Test that vocabulary size is within optimal 75k-95k bounds."""
     total_words = len(dictionary_data)
     assert 75000 <= total_words <= 95000, f"Vocabulary size {total_words} out of bounds!"
 
+
 def test_dictionary_file_size():
-    """Test that dictionary.json does not exceed 2.5 MB."""
+    """Test that source dictionary.json does not exceed 2.5 MB."""
     size_mb = os.path.getsize(DICT_PATH) / (1024 * 1024)
     assert size_mb < 2.5, f"Dictionary file size too large: {size_mb:.2f} MB"
+
 
 def test_classic_typos_not_in_dictionary(dictionary_data):
     """Ensure typos have not poisoned the valid dictionary."""
@@ -41,11 +48,13 @@ def test_classic_typos_not_in_dictionary(dictionary_data):
     for typo in poison_list:
         assert typo not in dictionary_data, f"Typo '{typo}' was mistakenly included as a valid word!"
 
+
 def test_essential_vocabulary_present(dictionary_data):
     """Verify core everyday vocabulary is present."""
     essential = ["the", "work", "hello", "spelling", "definitely", "received", "doing", "weather", "whether"]
     for word in essential:
         assert word in dictionary_data, f"Essential word '{word}' is missing!"
+
 
 def test_slang_and_contractions_present(dictionary_data):
     """Verify modern conversational slang and contractions are present."""
@@ -53,62 +62,66 @@ def test_slang_and_contractions_present(dictionary_data):
     for term in modern:
         assert term in dictionary_data, f"Term '{term}' is missing!"
 
+
 def test_single_letter_words(dictionary_data):
     """Only 'a' and 'i' are permitted as 1-letter words."""
     for word in dictionary_data:
         if len(word) == 1:
             assert word in {"a", "i"}, f"Illegal single letter word: '{word}'"
 
+
 def test_symspell_index_structure(index_data, dictionary_data):
     """Verify index schema and completeness."""
-    assert "words" in index_data, "Index missing 'words' list"
-    assert "deletes" in index_data, "Index missing 'deletes' dictionary"
-    
-    words_list = index_data["words"]
-    deletes_map = index_data["deletes"]
-    
-    # Word count matches dictionary
-    assert len(words_list) == len(dictionary_data)
-    assert len(deletes_map) > 500000, f"Unexpectedly low delete key count: {len(deletes_map)}"
+    assert "words" in index_data
+    assert "deletes" in index_data
+    assert len(index_data["words"]) == len(dictionary_data)
+    assert len(index_data["deletes"]) > 500000
+
 
 def test_symspell_index_file_size():
-    """Verify symspell_index.json is under 30 MB (hybrid distance-1 + distance-2 index)."""
+    """Verify symspell_index.json baseline stays under 30 MB."""
     size_mb = os.path.getsize(INDEX_PATH) / (1024 * 1024)
-    assert size_mb < 30.0, f"Index file size too large: {size_mb:.2f} MB"
+    assert size_mb < 30.0
+
 
 def test_symspell_word_ids_valid(index_data):
     """Verify all word IDs in deletion lists point to valid words."""
     words_len = len(index_data["words"])
-    deletes_map = index_data["deletes"]
-    
-    # Check a sample of deletion keys
-    sample_keys = list(deletes_map.keys())[:1000]
-    for key in sample_keys:
-        ids = deletes_map[key]
+    for key in list(index_data["deletes"].keys())[:1000]:
+        ids = index_data["deletes"][key]
         assert len(ids) > 0
         for wid in ids:
-            assert 0 <= wid < words_len, f"Word ID {wid} out of bounds for key '{key}'"
+            assert 0 <= wid < words_len
+
 
 def test_symspell_deletions_map_correctly(index_data):
     """Verify known deletions map to expected words."""
     words = index_data["words"]
     deletes = index_data["deletes"]
     word_to_id = {w: i for i, w in enumerate(words)}
-    
-    # "speling" should be a deletion of "spelling"
-    assert "speling" in deletes, "Deletion 'speling' missing from index!"
-    spelling_id = word_to_id["spelling"]
-    assert spelling_id in deletes["speling"], "'speling' does not map to 'spelling'!"
-    
-    # "hllo" should be a deletion of "hello"
-    assert "hllo" in deletes, "Deletion 'hllo' missing from index!"
-    hello_id = word_to_id["hello"]
-    assert hello_id in deletes["hllo"], "'hllo' does not map to 'hello'!"
 
-def test_extension_assets_mirroring():
-    """Verify that assets are properly mirrored to the extension directory."""
-    assert os.path.exists(EXT_DICT_PATH), f"Extension dict missing: {EXT_DICT_PATH}"
-    assert os.path.exists(EXT_INDEX_PATH), f"Extension index missing: {EXT_INDEX_PATH}"
-    
-    assert os.path.getsize(DICT_PATH) == os.path.getsize(EXT_DICT_PATH)
-    assert os.path.getsize(INDEX_PATH) == os.path.getsize(EXT_INDEX_PATH)
+    assert word_to_id["spelling"] in deletes["speling"]
+    assert word_to_id["hello"] in deletes["hllo"]
+
+
+def test_unified_binary_index_integrity_and_mirroring(dictionary_data):
+    """Verify SPFX v2 spacefix_index.bin header alignment, size (< 25 MB), and single-asset src/shared state."""
+    assert os.path.exists(BIN_PATH), f"Binary index missing: {BIN_PATH}"
+    assert os.path.exists(EXT_BIN_PATH), f"Shared runtime binary index missing: {EXT_BIN_PATH}"
+    assert os.path.getsize(BIN_PATH) == os.path.getsize(EXT_BIN_PATH)
+    assert os.path.getsize(BIN_PATH) < 25 * 1024 * 1024
+
+    # Dual JSON assets must be retired from src/shared/assets/
+    assert not os.path.exists(os.path.join(SHARED_ASSETS_DIR, "dictionary.json"))
+    assert not os.path.exists(os.path.join(SHARED_ASSETS_DIR, "symspell_index.bin"))
+
+    with open(EXT_BIN_PATH, "rb") as f:
+        header = f.read(64)
+    magic, version, flags, word_count, word_cap, del_cap, multi_len, utf8_len, seed, *offsets = struct.unpack("<IHH14I", header)
+    assert magic == 0x58465053
+    assert version == 2
+    assert flags == 0
+    assert word_count == len(dictionary_data)
+    assert word_cap > 0 and (word_cap & (word_cap - 1)) == 0
+    assert del_cap > 0 and (del_cap & (del_cap - 1)) == 0
+    assert all((off & 7) == 0 and off >= 64 for off in offsets)

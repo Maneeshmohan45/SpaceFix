@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
 
 test("Dictionary: membership lookup", () => {
   const dict = new Dictionary({

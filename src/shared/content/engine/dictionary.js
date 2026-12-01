@@ -1,25 +1,36 @@
 /**
- * SpaceFix V1 - Dictionary Module
- * Handles O(1) membership validation, case restoration, and unigram frequencies.
+ * SpaceFix Phase 2 - Binary Dictionary Module (SPFX v2)
+ * Zero-copy membership validation using raw UTF-8 byte probing, unigram frequencies,
+ * and case restoration. Supports mock { word: freq } inputs via BinaryIndex adapter.
  */
+
+const _BinIdxDict = globalThis.SpaceFix?.BinaryIndex || (typeof require === "function" ? require("./binary_index.js") : null);
 
 class Dictionary {
   /**
-   * @param {Object<string, number>} wordFreqMap - Lowercase word to frequency count mapping
+   * @param {Object|ArrayBuffer} [source={}] - SPFX v2 view/ArrayBuffer or mock { word: freq } map
    */
-  constructor(wordFreqMap = {}) {
-    this.words = new Set(Object.keys(wordFreqMap));
-    this.freqs = wordFreqMap;
+  constructor(source = {}) {
+    if (source === null) {
+      this.view = null;
+    } else if (source instanceof ArrayBuffer) {
+      this.view = _BinIdxDict.parseBinaryIndex(source);
+    } else if (source.magic === _BinIdxDict.SPFX_MAGIC) {
+      this.view = source;
+    } else {
+      this.view = _BinIdxDict.buildBinaryViewFromMocks(source);
+    }
   }
 
   /**
-   * Checks if a word exists in the dictionary (case-insensitive).
+   * Checks if a word exists in the dictionary (case-insensitive) via raw UTF-8 byte probing.
+   * Zero JS string allocations on membership lookups.
    * @param {string} word
    * @returns {boolean}
    */
   has(word) {
-    if (!word) return false;
-    return this.words.has(word.toLowerCase());
+    if (!word || !this.view) return false;
+    return _BinIdxDict.lookupWordId(this.view, word.toLowerCase()) !== -1;
   }
 
   /**
@@ -28,8 +39,9 @@ class Dictionary {
    * @returns {number}
    */
   getFrequency(word) {
-    if (!word) return 0;
-    return this.freqs[word.toLowerCase()] || 0;
+    if (!word || !this.view) return 0;
+    const wordId = _BinIdxDict.lookupWordId(this.view, word.toLowerCase());
+    return wordId !== -1 ? this.view.wordFreqs[wordId] : 0;
   }
 
   /**
@@ -73,4 +85,3 @@ globalThis.SpaceFix.Dictionary = Dictionary;
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { Dictionary };
 }
-

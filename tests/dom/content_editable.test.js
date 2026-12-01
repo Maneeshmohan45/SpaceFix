@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ContentEditableAdapter } from "../../extension/content/dom/content_editable.js";
+import { ContentEditableAdapter } from "../../src/shared/content/dom/content_editable.js";
 
 // Mock Text Node (nodeType === 3)
 class MockTextNode {

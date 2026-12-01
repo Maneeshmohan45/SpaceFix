@@ -2,22 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Dictionary } from "../../extension/content/engine/dictionary.js";
-import { SymSpell } from "../../extension/content/engine/symspell.js";
-import { CandidateRanker } from "../../extension/content/engine/ranking.js";
+import BinaryIndex from "../../src/shared/content/engine/binary_index.js";
+import { Dictionary } from "../../src/shared/content/engine/dictionary.js";
+import { SymSpell } from "../../src/shared/content/engine/symspell.js";
+import { CandidateRanker } from "../../src/shared/content/engine/ranking.js";
 
 test("Integration: End-to-end correction with real 85k assets", () => {
-  const dictPath = path.resolve("extension/assets/dictionary.json");
-  const indexPath = path.resolve("extension/assets/symspell_index.json");
+  const binPath = path.resolve("src/shared/assets/spacefix_index.bin");
+  assert.ok(fs.existsSync(binPath), "spacefix_index.bin must exist");
 
-  assert.ok(fs.existsSync(dictPath), "dictionary.json must exist");
-  assert.ok(fs.existsSync(indexPath), "symspell_index.json must exist");
+  const raw = fs.readFileSync(binPath);
+  const ab = raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+    ? raw.buffer
+    : raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const binView = BinaryIndex.parseBinaryIndex(ab);
 
-  const dictData = JSON.parse(fs.readFileSync(dictPath, "utf-8"));
-  const indexData = JSON.parse(fs.readFileSync(indexPath, "utf-8"));
-
-  const dict = new Dictionary(dictData);
-  const sym = new SymSpell(indexData.words, indexData.deletes, dictData);
+  const dict = new Dictionary(binView);
+  const sym = new SymSpell(binView);
   const ranker = new CandidateRanker();
 
   const correctWord = (typo) => {

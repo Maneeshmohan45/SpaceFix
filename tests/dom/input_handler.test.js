@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { StandardInputHandler } from "../../extension/content/dom/input_handler.js";
+import { StandardInputHandler } from "../../src/shared/content/dom/input_handler.js";
 
 // Mock Input Element with standard DOM selection and setRangeText
 class MockTextInput {

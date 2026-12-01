@@ -1,22 +1,11 @@
 {
   "manifest_version": 3,
   "name": "SpaceFix",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-latency offline autocorrect that fixes non-word typos on Spacebar with instant Backspace undo.",
   "permissions": [
     "storage"
   ],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "spacefix@maneeshmohan.com",
-      "strict_min_version": "109.0",
-      "data_collection_permissions": {
-        "required": [
-          "none"
-        ]
-      }
-    }
-  },
   "icons": {
     "16": "assets/icon16.png",
     "48": "assets/icon48.png",
@@ -31,11 +20,6 @@
       "128": "assets/icon128.png"
     }
   },
-  "background": {
-    "scripts": [
-      "background/service_worker.js"
-    ]
-  },
   "content_scripts": [
     {
       "matches": [
@@ -43,6 +27,7 @@
       ],
       "js": [
         "content/engine/contractions.js",
+        "content/engine/binary_index.js",
         "content/engine/dictionary.js",
         "content/engine/symspell.js",
         "content/engine/ranking.js",
@@ -53,17 +38,6 @@
         "content/content_script.js"
       ],
       "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "assets/dictionary.json",
-        "assets/symspell_index.bin"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
     }
   ]
 }

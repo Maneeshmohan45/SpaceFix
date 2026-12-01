@@ -29,6 +29,7 @@ class UndoManager {
       replacedWord,
       startIndex,
       endIndex,
+      trailingPunct: ceExtracted?.trailingPunct || "",
       isContentEditable,
       ceExtracted,
       timestamp: Date.now()
@@ -58,7 +59,7 @@ class UndoManager {
       return false;
     }
 
-    const { originalWord, startIndex, replacedWord, isContentEditable, ceExtracted } = this.state;
+    const { originalWord, startIndex, replacedWord, trailingPunct, isContentEditable, ceExtracted } = this.state;
 
     // ContentEditable Undo Path
     if (isContentEditable) {
@@ -111,23 +112,34 @@ class UndoManager {
       return false;
     }
 
-    // Fix [HIGH-01]: Check if trailing space exists right after replacedWord
-    let endPos = startIndex + replacedWord.length;
+    const expectedPunct = trailingPunct || "";
+    if (expectedPunct) {
+      const actualPunct = currentVal.slice(
+        startIndex + replacedWord.length,
+        startIndex + replacedWord.length + expectedPunct.length
+      );
+      if (actualPunct !== expectedPunct) {
+        this.clear();
+        return false;
+      }
+    }
+
+    // Fix [HIGH-01] & [BUG-RT-02]: Strip trailing punctuation + space inserted on spacebar keydown
+    let endPos = startIndex + replacedWord.length + expectedPunct.length;
     if (currentVal.charAt(endPos) === " ") {
       endPos += 1; // Atomically remove the space created on spacebar keydown!
     }
 
+    const restoredText = originalWord + expectedPunct;
+    const newPos = startIndex + restoredText.length;
+
     if (typeof element.setRangeText === "function") {
-      element.setRangeText(originalWord, startIndex, endPos, "end");
-      const newPos = startIndex + originalWord.length;
-      element.selectionStart = newPos;
-      element.selectionEnd = newPos;
+      element.setRangeText(restoredText, startIndex, endPos, "end");
     } else {
-      element.value = currentVal.slice(0, startIndex) + originalWord + currentVal.slice(endPos);
-      const newPos = startIndex + originalWord.length;
-      element.selectionStart = newPos;
-      element.selectionEnd = newPos;
+      element.value = currentVal.slice(0, startIndex) + restoredText + currentVal.slice(endPos);
     }
+    element.selectionStart = newPos;
+    element.selectionEnd = newPos;
 
     if (typeof Event !== "undefined") {
       element.dispatchEvent(new Event("input", { bubbles: true }));

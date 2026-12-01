@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { UndoManager } from "../../extension/content/undo_manager.js";
+import { UndoManager } from "../../src/shared/content/undo_manager.js";
 
 class MockInput {
   constructor(val, cursor) {
