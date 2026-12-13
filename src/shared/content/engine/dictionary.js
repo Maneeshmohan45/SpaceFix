@@ -6,6 +6,13 @@
 
 const _BinIdxDict = globalThis.SpaceFix?.BinaryIndex || (typeof require === "function" ? require("./binary_index.js") : null);
 
+function _normalizeDictWord(word) {
+  if (typeof word !== "string" || !word) return "";
+  return (word.indexOf("\u2018") !== -1 || word.indexOf("\u2019") !== -1)
+    ? word.replace(/[\u2018\u2019]/g, "'")
+    : word;
+}
+
 class Dictionary {
   /**
    * @param {Object|ArrayBuffer} [source={}] - SPFX v2 view/ArrayBuffer or mock { word: freq } map
@@ -24,13 +31,15 @@ class Dictionary {
 
   /**
    * Checks if a word exists in the dictionary (case-insensitive) via raw UTF-8 byte probing.
-   * Zero JS string allocations on membership lookups.
+   * Normalizes typographic curly apostrophes ('\u2018'/'\u2019' -> "'") before probing.
+   * Zero JS string allocations on ASCII membership lookups.
    * @param {string} word
    * @returns {boolean}
    */
   has(word) {
-    if (!word || !this.view) return false;
-    return _BinIdxDict.lookupWordId(this.view, word.toLowerCase()) !== -1;
+    const normalized = _normalizeDictWord(word);
+    if (!normalized || !this.view) return false;
+    return _BinIdxDict.lookupWordId(this.view, normalized.toLowerCase()) !== -1;
   }
 
   /**
@@ -39,8 +48,9 @@ class Dictionary {
    * @returns {number}
    */
   getFrequency(word) {
-    if (!word || !this.view) return 0;
-    const wordId = _BinIdxDict.lookupWordId(this.view, word.toLowerCase());
+    const normalized = _normalizeDictWord(word);
+    if (!normalized || !this.view) return 0;
+    const wordId = _BinIdxDict.lookupWordId(this.view, normalized.toLowerCase());
     return wordId !== -1 ? this.view.wordFreqs[wordId] : 0;
   }
 
@@ -55,7 +65,7 @@ class Dictionary {
    * @returns {string}
    */
   restoreCase(original, replacement) {
-    if (!original || !replacement) return replacement;
+    if (!original || typeof replacement !== "string" || !replacement) return replacement;
 
     // 1. All uppercase: "SPELING" -> "SPELLING"
     if (original === original.toUpperCase() && original !== original.toLowerCase()) {

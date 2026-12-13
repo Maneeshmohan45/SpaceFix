@@ -23,6 +23,17 @@
       <span class="status-text" id="status-text">Active on this page</span>
     </div>
 
+    <div class="site-pause-card" id="site-pause-card">
+      <div class="site-pause-info">
+        <span class="site-pause-title">Pause on this site</span>
+        <span class="site-host-label" id="site-host-label">Checking site...</span>
+      </div>
+      <label class="site-pause-switch" title="Pause on this site">
+        <input type="checkbox" id="toggle-site-paused">
+        <span class="site-pause-slider"></span>
+      </label>
+    </div>
+
     <section class="stats-grid">
       <div class="stat-box">
         <span class="stat-number" id="stat-corrections">0</span>
@@ -47,6 +58,10 @@
         <!-- Rendered dynamically -->
       </div>
     </section>
+
+    <button type="button" class="playground-link-btn" id="open-playground-btn">
+      🧪 Test &amp; Teach SpaceFix
+    </button>
 
     <footer class="footer">
       <span>🔒 100% On-Device & Private (0 Network Calls)</span>

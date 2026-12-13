@@ -31,9 +31,9 @@ def index_data():
 
 
 def test_dictionary_vocabulary_bounds(dictionary_data):
-    """Test that vocabulary size is within optimal 75k-95k bounds."""
+    """Test that pruned Web 1T-attested vocabulary stays within 60k-95k bounds."""
     total_words = len(dictionary_data)
-    assert 75000 <= total_words <= 95000, f"Vocabulary size {total_words} out of bounds!"
+    assert 60000 <= total_words <= 95000, f"Vocabulary size {total_words} out of bounds!"
 
 
 def test_dictionary_file_size():
@@ -44,16 +44,37 @@ def test_dictionary_file_size():
 
 def test_classic_typos_not_in_dictionary(dictionary_data):
     """Ensure typos have not poisoned the valid dictionary."""
-    poison_list = ["teh", "wrok", "speling", "definately", "recieved", "wierd", "seperate", "untill"]
+    poison_list = [
+        "teh", "hte", "adn", "taht", "wrok", "speling", "definately", "recieved",
+        "wierd", "seperate", "untill", "febuary", "occured", "mispel", "embaras",
+        "tounge", "tommorow"
+    ]
     for typo in poison_list:
         assert typo not in dictionary_data, f"Typo '{typo}' was mistakenly included as a valid word!"
 
 
 def test_essential_vocabulary_present(dictionary_data):
-    """Verify core everyday vocabulary is present."""
-    essential = ["the", "work", "hello", "spelling", "definitely", "received", "doing", "weather", "whether"]
+    """Verify core everyday vocabulary, proper nouns, weekdays, months, and brands are present."""
+    essential = [
+        "the", "work", "hello", "spelling", "definitely", "received", "doing", "weather", "whether",
+        "geneva", "february", "misspell", "desiccate",
+        "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+        "january", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+        "english", "american", "indian", "firefox", "paypal", "ebay", "dvd", "usa", "faq", "etc",
+        "lakh", "crore", "prepone"
+    ]
     for word in essential:
         assert word in dictionary_data, f"Essential word '{word}' is missing!"
+
+
+def test_possessive_bloat_pruned(dictionary_data):
+    """Ensure generic `'s` / `s'` possessives are stripped (only real contractions retained)."""
+    real_contractions = {
+        "it's", "that's", "let's", "what's", "who's", "where's", "how's",
+        "there's", "here's", "he's", "she's", "everyone's", "someone's"
+    }
+    possessives = [w for w in dictionary_data if (w.endswith("'s") or w.endswith("s'")) and w not in real_contractions]
+    assert len(possessives) == 0, f"Unexpected possessives in dictionary.json: {possessives[:10]}"
 
 
 def test_slang_and_contractions_present(dictionary_data):

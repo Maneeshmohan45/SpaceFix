@@ -57,8 +57,8 @@ test('Firefox QA Audit: Unified Binary Asset & Engine Integrity', () => {
   const binView = BinaryIndex.parseBinaryIndex(ab);
 
   assert.ok(binView, 'SPFX v2 binary view must parse cleanly');
-  assert.ok(binView.wordCount >= 86000, 'Dictionary must contain >= 86k words');
-  assert.ok(binView.delTableCap >= 2097152, 'Deletion table capacity must support >= 1.4M keys');
+  assert.ok(binView.wordCount >= 60000 && binView.wordCount <= 95000, 'Dictionary must contain 60k-95k curated words');
+  assert.ok(binView.delTableCap >= 2097152, 'Deletion table capacity must support >= 1.3M keys');
 
   // Contractions safety: were and ill must not be present
   assert.equal(CONTRACTIONS_MAP['were'], undefined, 'were must NOT be in contractions map');

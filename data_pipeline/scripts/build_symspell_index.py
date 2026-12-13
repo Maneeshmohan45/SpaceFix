@@ -282,8 +282,8 @@ def pack_spfx_binary(sorted_words: list[str], word_freq_map: dict[str, int | flo
 def build_symspell_index(
     dictionary_path: str,
     output_bin_path: str,
-    distance2_rank_cutoff: int = 35000,
-    max_candidates_per_delete: int = 12,
+    distance2_rank_cutoff: int = 44000,
+    max_candidates_per_delete: int = 16,
     legacy_json_path: str | None = None,
 ) -> str:
     """Compile hybrid deletion index into unified SPFX binary format (and optional JSON baseline for parity QA)."""

@@ -1,25 +1,68 @@
 """
-Dictionary Compiler for SpaceFix V1
-Combines SCOWL Level 60 wordlists, Norvig Web 1T frequencies, modern slang, and contractions.
-Produces a clean, verified dictionary.json calibrated to ~80k-100k high-frequency words.
+Dictionary Compiler for SpaceFix (Phase 3A Overhaul)
+Combines SCOWL common/proper-name/abbreviation/upper wordlists, Norvig Web 1T
+attestation, modern slang/brands/weekdays/months/Indian English, and contractions.
+Filters out possessive `'s`/`s'` bloat, obscure `freq = 500` filler, and web typos.
 """
 
 import os
 import json
 import re
 
-def load_scowl_words(scowl_dir: str) -> set[str]:
-    """Loads all unique valid words from SCOWL wordlists (sizes 10 to 60)."""
+# Explicit denylist of common web-crawl misspellings that appear in Google Web 1T
+TYPO_DENYLIST = frozenset({
+    "teh", "hte", "adn", "taht", "recieve", "seperate", "definately", "occured",
+    "untill", "febuary", "wierd", "wrok", "speling", "mispel", "embaras",
+    "tounge", "tommorow", "acheive", "arguement", "calender", "commited",
+    "existance", "foriegn", "goverment", "independant", "knowlege", "maintainance",
+    "neccessary", "occassion", "perseverence", "posession", "privelege",
+    "recomend", "rythm", "succesful", "truely", "writting", "beleive",
+    "accomodate", "adress", "alot", "begining", "benifit", "buisness",
+    "dissapoint", "embarass", "enviromental", "grammer", "harrass", "imediately",
+    "incidently", "millenium", "miniscule", "noticable", "occurence", "publically",
+    "refered", "relevent", "sucess", "suprise",
+})
+
+# True English contractions retained in dictionary.json when pruning `'s` possessives
+ALLOWED_CONTRACTIONS = frozenset({
+    "it's", "that's", "let's", "what's", "who's", "where's", "how's",
+    "there's", "here's", "he's", "she's", "we're", "don't", "can't",
+    "won't", "didn't", "doesn't", "isn't", "aren't", "wasn't", "weren't",
+    "hasn't", "haven't", "hadn't", "couldn't", "shouldn't", "wouldn't",
+    "ain't", "i'm", "i've", "i'll", "you're", "you've", "you'll", "you'd",
+    "they're", "they've", "they'll", "they'd", "we've", "could've",
+    "should've", "would've", "y'all", "everyone's", "someone's",
+})
+
+
+def load_scowl_partitions(scowl_dir: str) -> tuple[set[str], set[str]]:
+    """Loads all valid SCOWL words plus the core common-word subset (levels <= 35)."""
     valid_words = set()
-    for filename in os.listdir(scowl_dir):
+    core_common_words = set()
+    for filename in sorted(os.listdir(scowl_dir)):
         filepath = os.path.join(scowl_dir, filename)
-        if os.path.isfile(filepath):
-            with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
-                for line in f:
-                    word = line.strip().lower()
-                    # Keep pure letters and words with single apostrophe
-                    if re.match(r"^[a-z]+('[a-z]+)?$", word):
-                        valid_words.add(word)
+        if not os.path.isfile(filepath):
+            continue
+        is_common_pack = filename.startswith(("english-words.", "american-words.", "british-words."))
+        try:
+            level = int(filename.rsplit(".", 1)[1])
+        except (IndexError, ValueError):
+            level = 99
+
+        with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                word = line.strip().lower()
+                # Keep pure letters and words with single apostrophe
+                if re.match(r"^[a-z]+('[a-z]+)?$", word):
+                    valid_words.add(word)
+                    if is_common_pack and level <= 35:
+                        core_common_words.add(word)
+    return valid_words, core_common_words
+
+
+def load_scowl_words(scowl_dir: str) -> set[str]:
+    """Loads all unique valid words from SCOWL wordlists."""
+    valid_words, _ = load_scowl_partitions(scowl_dir)
     return valid_words
 
 
@@ -69,10 +112,10 @@ def build_curated_dictionary(
     names_global_file: str = "",
     target_vocab_size: int = 85000
 ) -> dict[str, int]:
-    """Merges all sources into a balanced, verified vocabulary."""
-    print("Loading SCOWL words...")
-    scowl_words = load_scowl_words(scowl_dir)
-    print(f"  SCOWL words loaded: {len(scowl_words):,}")
+    """Merges all sources into a balanced, Web 1T-attested, verified vocabulary."""
+    print("Loading SCOWL words (common, proper-names, abbreviations & upper)...")
+    scowl_words, core_common_words = load_scowl_partitions(scowl_dir)
+    print(f"  SCOWL words loaded: {len(scowl_words):,} (core <=35: {len(core_common_words):,})")
 
     print("Loading Google Web 1T frequency counts...")
     freq_table = load_frequency_table(freq_file)
@@ -90,53 +133,59 @@ def build_curated_dictionary(
     print(f"  Deity names entries: {len(deity_names):,}")
     print(f"  Global short names entries: {len(global_names):,}")
 
-    # Single-letter words permitted: strictly 'a' and 'i'
     single_letters_permitted = {"a", "i"}
+    allowed_contractions = set(ALLOWED_CONTRACTIONS) | {v.lower() for v in contractions.values()}
+    default_rare_freq = 500
+    rare_fallback_words = {"desiccate"}
 
-    # Curate vocabulary:
-    # 1. SCOWL words that have web frequency evidence (sorted by frequency)
-    scored_scowl = []
-    default_rare_freq = 500  # Floor frequency for valid SCOWL words missing from Web 1T
-    
-    for word in scowl_words:
+    def is_eligible(word: str) -> bool:
+        if not word or word in TYPO_DENYLIST:
+            return False
         if len(word) == 1 and word not in single_letters_permitted:
+            return False
+        if (word.endswith("'s") or word.endswith("s'")) and word not in allowed_contractions:
+            return False
+        return True
+
+    # 1. Include SCOWL words attested in Web 1T, plus core <=35 SCOWL words with floor freq=500
+    scored_scowl = []
+    for word in scowl_words:
+        if not is_eligible(word):
             continue
-        count = freq_table.get(word, default_rare_freq)
-        scored_scowl.append((word, count))
+        if word in freq_table:
+            scored_scowl.append((word, freq_table[word]))
+        elif word in core_common_words:
+            scored_scowl.append((word, default_rare_freq))
 
-    # Sort descending by frequency
-    scored_scowl.sort(key=lambda x: x[1], reverse=True)
+    scored_scowl.sort(key=lambda x: (-x[1], x[0]))
 
-    # 2. Pick top words up to target size
     final_dict = {}
     for word, count in scored_scowl[:target_vocab_size]:
         final_dict[word] = count
 
-    # 3. Always guarantee slang words are included (with high default frequency)
-    for word in slang_words:
-        if word not in final_dict:
-            # Use web frequency if available, or default to a prominent frequency
-            final_dict[word] = freq_table.get(word, 5_000_000)
+    # 2. Guarantee curated lists (default freq only when missing from Web 1T)
+    curated_groups = [
+        (slang_words, 5_000_000),
+        (indian_names, 5_000_000),
+        (deity_names, 10_000_000),
+        (global_names, 5_000_000),
+    ]
+    for group, fallback_freq in curated_groups:
+        for word in sorted(group):
+            if not is_eligible(word):
+                continue
+            if word not in final_dict:
+                base_freq = default_rare_freq if word in rare_fallback_words else fallback_freq
+                final_dict[word] = freq_table.get(word, base_freq)
 
-    # 3b. Guarantee Indian names are included so names are never aggressively mutated
-    for name in indian_names:
-        if name not in final_dict:
-            final_dict[name] = freq_table.get(name, 5_000_000)
-
-    # 3c. Guarantee Deity / religious names are included so sacred names are never corrupted
-    for deity in deity_names:
-        if deity not in final_dict:
-            final_dict[deity] = freq_table.get(deity, 10_000_000)
-
-    # 3d. Guarantee Global short names are included (dan, ben, ron, tim, kim, jon, etc.)
-    for name in global_names:
-        if name not in final_dict:
-            final_dict[name] = freq_table.get(name, 5_000_000)
-
-    # 4. Include punctuated contractions (canonical lowercase to match runtime casefolding)
+    # 3. Include punctuated real contractions (canonical lowercase)
     for unpunctuated, punctuated in contractions.items():
-        base_freq = freq_table.get(unpunctuated, 10_000_000)
-        final_dict[punctuated.lower()] = base_freq
+        p_lower = punctuated.lower()
+        if is_eligible(p_lower):
+            final_dict[p_lower] = freq_table.get(unpunctuated, 10_000_000)
+    for c_word in sorted(allowed_contractions):
+        if c_word not in final_dict and is_eligible(c_word):
+            final_dict[c_word] = freq_table.get(c_word.replace("'", ""), 10_000_000)
 
     print(f"\nFinal curated dictionary size: {len(final_dict):,} words")
     return final_dict

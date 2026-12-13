@@ -1,6 +1,6 @@
 {
   "name": "spacefix",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Zero-latency in-browser autocorrect extension with atomic backspace-to-undo on Spacebar",
   "scripts": {
     "build": "python scripts/build_extensions.py",
@@ -16,5 +16,5 @@
     "chrome-extension",
     "nlp"
   ],
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }

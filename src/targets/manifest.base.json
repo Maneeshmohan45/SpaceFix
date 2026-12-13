@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SpaceFix",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Zero-latency offline autocorrect that fixes non-word typos on Spacebar with instant Backspace undo.",
   "permissions": [
     "storage"
@@ -25,6 +25,7 @@
       "matches": [
         "<all_urls>"
       ],
+      "all_frames": true,
       "js": [
         "content/engine/contractions.js",
         "content/engine/binary_index.js",
@@ -32,6 +33,7 @@
         "content/engine/symspell.js",
         "content/engine/ranking.js",
         "content/undo_manager.js",
+        "content/dom/token_utils.js",
         "content/dom/exclusions.js",
         "content/dom/input_handler.js",
         "content/dom/content_editable.js",

@@ -7,6 +7,36 @@
  * - [CRIT-03]: Supports contenteditable elements cleanly; never calls preventDefault on failure.
  */
 
+const _getUndoTokenUtils = () =>
+  globalThis.SpaceFix?.TokenUtils || (typeof require === "function" ? require("./dom/token_utils.js") : null);
+
+function _dispatchUndoInputEvent(target, data) {
+  if (!target || typeof target.dispatchEvent !== "function") return;
+  try {
+    const evt = typeof InputEvent !== "undefined"
+      ? new InputEvent("input", { bubbles: true, cancelable: false, inputType: "historyUndo", data })
+      : (typeof Event !== "undefined" ? new Event("input", { bubbles: true }) : { type: "input", bubbles: true });
+    target.dispatchEvent(evt);
+  } catch (_) {}
+}
+
+function _collapseCaret(node, offset) {
+  const sel = globalThis.getSelection ? globalThis.getSelection() : null;
+  if (!sel) return;
+  if (node && typeof node.nodeValue === "string" && typeof document !== "undefined" && document.createRange) {
+    const clamped = Math.max(0, Math.min(offset, node.nodeValue.length));
+    const range = document.createRange();
+    range.setStart(node, clamped);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return;
+  }
+  if (typeof sel.collapseToEnd === "function" && sel.rangeCount > 0) {
+    sel.collapseToEnd();
+  }
+}
+
 class UndoManager {
   constructor() {
     this.state = null;
@@ -21,8 +51,9 @@ class UndoManager {
    * @param {number} endIndex
    * @param {boolean} [isContentEditable=false]
    * @param {Object} [ceExtracted=null]
+   * @param {string|null} [strategy=null]
    */
-  record(element, originalWord, replacedWord, startIndex, endIndex, isContentEditable = false, ceExtracted = null) {
+  record(element, originalWord, replacedWord, startIndex, endIndex, isContentEditable = false, ceExtracted = null, strategy = null) {
     this.state = {
       element,
       originalWord,
@@ -32,6 +63,7 @@ class UndoManager {
       trailingPunct: ceExtracted?.trailingPunct || "",
       isContentEditable,
       ceExtracted,
+      strategy,
       timestamp: Date.now()
     };
   }
@@ -48,6 +80,119 @@ class UndoManager {
   }
 
   /**
+   * Isolated Strategy A / B undo for ContentEditable targets.
+   * @private
+   */
+  _undoContentEditable(element) {
+    const { originalWord, startIndex, replacedWord, trailingPunct, ceExtracted, strategy } = this.state;
+    const expectedPunct = trailingPunct || "";
+    const restoredFull = originalWord + expectedPunct;
+    const tokenUtils = _getUndoTokenUtils();
+    const hostContainer = tokenUtils ? tokenUtils.findContentEditableHost(element) : element;
+    const effectiveStrategy = strategy || (ceExtracted?.range && typeof document?.execCommand === "function" ? "execCommand" : "domTextNode");
+
+    try {
+      // Strategy A: native execCommand('undo') + frame verification + selection collapse
+      if (effectiveStrategy === "execCommand" && typeof document !== "undefined" && typeof document.execCommand === "function") {
+        const sel = globalThis.getSelection ? globalThis.getSelection() : null;
+        let success = document.execCommand("undo", false, null);
+        if (!success) {
+          this.clear();
+          return false;
+        }
+
+        const node = (ceExtracted?.textNode && ceExtracted.textNode.isConnected !== false)
+          ? ceExtracted.textNode
+          : sel?.anchorNode;
+
+        if (node && typeof node.nodeValue === "string") {
+          let val = node.nodeValue;
+          // If browser kept Spacebar as a separate undo frame, only the space popped first
+          if (val.slice(startIndex, startIndex + replacedWord.length) === replacedWord) {
+            document.execCommand("undo", false, null);
+            val = node.nodeValue || "";
+          }
+
+          // Fallback sync if host editor still holds replacedWord
+          if (val.slice(startIndex, startIndex + replacedWord.length) === replacedWord) {
+            let endPos = startIndex + replacedWord.length + expectedPunct.length;
+            if (val.charAt(endPos) === " ") endPos += 1;
+            node.nodeValue = val.slice(0, startIndex) + restoredFull + val.slice(endPos);
+            _dispatchUndoInputEvent(hostContainer, restoredFull);
+            _collapseCaret(node, startIndex + restoredFull.length);
+            this.clear();
+            return true;
+          }
+
+          // Strip any lingering uncoalesced trailing space after originalWord + punct
+          const afterRestored = startIndex + restoredFull.length;
+          if (val.slice(startIndex, afterRestored) === restoredFull && val.charAt(afterRestored) === " ") {
+            let deletedViaExec = false;
+            if (sel && document.createRange && typeof document.execCommand === "function") {
+              const delRange = document.createRange();
+              delRange.setStart(node, afterRestored);
+              delRange.setEnd(node, afterRestored + 1);
+              sel.removeAllRanges();
+              sel.addRange(delRange);
+              deletedViaExec = Boolean(document.execCommand("delete", false, null));
+            }
+            if (!deletedViaExec && node.nodeValue.charAt(afterRestored) === " ") {
+              node.nodeValue = node.nodeValue.slice(0, afterRestored) + node.nodeValue.slice(afterRestored + 1);
+              _dispatchUndoInputEvent(hostContainer, restoredFull);
+            }
+          }
+
+          _collapseCaret(node, afterRestored);
+        } else if (sel && typeof sel.collapseToEnd === "function" && sel.rangeCount > 0) {
+          sel.collapseToEnd();
+        }
+
+        this.clear();
+        return true;
+      }
+
+      // Strategy B: direct TextNode undo — never invokes document.execCommand('undo')
+      if (ceExtracted && ceExtracted.textNode) {
+        const node = ceExtracted.textNode;
+        const currentVal = node.nodeValue || "";
+
+        if (currentVal.slice(startIndex, startIndex + replacedWord.length) !== replacedWord) {
+          this.clear();
+          return false;
+        }
+        if (expectedPunct) {
+          const actualPunct = currentVal.slice(
+            startIndex + replacedWord.length,
+            startIndex + replacedWord.length + expectedPunct.length
+          );
+          if (actualPunct !== expectedPunct) {
+            this.clear();
+            return false;
+          }
+        }
+
+        let endPos = startIndex + replacedWord.length + expectedPunct.length;
+        if (currentVal.charAt(endPos) === " ") {
+          endPos += 1;
+        }
+
+        node.nodeValue = currentVal.slice(0, startIndex) + restoredFull + currentVal.slice(endPos);
+        _collapseCaret(node, startIndex + restoredFull.length);
+        _dispatchUndoInputEvent(hostContainer, originalWord);
+
+        this.clear();
+        return true;
+      }
+    } catch {
+      this.clear();
+      return false;
+    }
+
+    this.clear();
+    return false;
+  }
+
+  /**
    * Executes the atomic undo.
    * Returns true ONLY if the text was actually restored.
    *
@@ -59,49 +204,11 @@ class UndoManager {
       return false;
     }
 
-    const { originalWord, startIndex, replacedWord, trailingPunct, isContentEditable, ceExtracted } = this.state;
-
-    // ContentEditable Undo Path
-    if (isContentEditable) {
-      try {
-        if (typeof document !== "undefined" && typeof document.execCommand === "function") {
-          const success = document.execCommand("undo", false, null);
-          if (success) {
-            this.clear();
-            return true;
-          }
-        }
-
-        // Direct TextNode fallback for contenteditable
-        if (ceExtracted && ceExtracted.textNode) {
-          const node = ceExtracted.textNode;
-          const currentVal = node.nodeValue || "";
-          
-          // Check if space was inserted after replacedWord
-          let replaceLen = replacedWord.length;
-          if (currentVal.charAt(startIndex + replaceLen) === " ") {
-            replaceLen += 1; // Also remove the trailing space
-          }
-
-          node.nodeValue = currentVal.slice(0, startIndex) + originalWord + currentVal.slice(startIndex + replaceLen);
-
-          if (globalThis.getSelection && document.createRange) {
-            const sel = globalThis.getSelection();
-            const range = document.createRange();
-            range.setStart(node, startIndex + originalWord.length);
-            range.collapse(true);
-            sel.removeAllRanges();
-            sel.addRange(range);
-          }
-          this.clear();
-          return true;
-        }
-      } catch {
-        // If contenteditable undo fails, do not preventDefault
-        this.clear();
-        return false;
-      }
+    if (this.state.isContentEditable) {
+      return this._undoContentEditable(element);
     }
+
+    const { originalWord, startIndex, replacedWord, trailingPunct } = this.state;
 
     // Standard Input / Textarea Path
     const currentVal = element.value || "";

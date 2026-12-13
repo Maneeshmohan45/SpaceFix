@@ -116,6 +116,90 @@ input:checked + .slider:before {
   box-shadow: 0 0 8px #22c55e;
 }
 
+.status-indicator.paused {
+  background: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+}
+
+.site-pause-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #1e293b;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.site-pause-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.site-pause-title {
+  color: #f8fafc;
+  font-weight: 500;
+}
+
+.site-host-label {
+  color: #94a3b8;
+  font-size: 0.74rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-pause-switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.site-pause-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.site-pause-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: #334155;
+  border-radius: 999px;
+  transition: background-color 0.2s ease;
+}
+
+.site-pause-slider::before {
+  content: "";
+  position: absolute;
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+  background: #f8fafc;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+
+.site-pause-switch input:checked + .site-pause-slider {
+  background: #f59e0b;
+}
+
+.site-pause-switch input:checked + .site-pause-slider::before {
+  transform: translateX(16px);
+}
+
+.site-pause-switch input:disabled + .site-pause-slider {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -216,6 +300,24 @@ input:checked + .slider:before {
 
 .tag .remove-btn:hover {
   color: #ef4444;
+}
+
+.playground-link-btn {
+  width: 100%;
+  background: #1e293b;
+  color: #38bdf8;
+  border: 1px solid #334155;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.playground-link-btn:hover {
+  background: #273549;
+  border-color: #38bdf8;
 }
 
 .footer {

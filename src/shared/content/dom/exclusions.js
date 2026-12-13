@@ -5,6 +5,8 @@
  * - [HIGH-02]: Allows all-caps misspellings (e.g. 'SPELING' -> 'SPELLING') while preserving acronym safety.
  */
 
+const _ExclTokenUtils = globalThis.SpaceFix?.TokenUtils || (typeof require === "function" ? require("./token_utils.js") : null);
+
 class ExclusionsGuard {
   constructor(options = {}) {
     this.excludedInputTypes = new Set([
@@ -56,6 +58,19 @@ class ExclusionsGuard {
 
     const getAttr = (name) => (typeof element.getAttribute === "function" ? element.getAttribute(name) : null);
 
+    // Exclude readOnly or disabled fields (property or attribute)
+    if (element.readOnly === true || element.disabled === true) {
+      return true;
+    }
+    const readOnlyAttr = getAttr("readonly");
+    if (readOnlyAttr !== null && readOnlyAttr !== "false") {
+      return true;
+    }
+    const disabledAttr = getAttr("disabled");
+    if (disabledAttr !== null && disabledAttr !== "false") {
+      return true;
+    }
+
     const tagName = element.tagName ? element.tagName.toLowerCase() : "";
     if (tagName === "input") {
       const inputType = (getAttr("type") || "text").toLowerCase();
@@ -64,24 +79,30 @@ class ExclusionsGuard {
       }
     }
 
+    if ((getAttr("inputmode") || "").toLowerCase() === "numeric") {
+      return true;
+    }
+
     // Check spellcheck="false" ONLY if it is not a search box or contenteditable editor
     // (Search engines like YouTube/Google and chat interfaces set spellcheck="false" to suppress browser squiggles)
     if (getAttr("spellcheck") === "false") {
       const elId = element.id || getAttr("id") || "";
+      const hasCeHost = _ExclTokenUtils
+        ? (_ExclTokenUtils.isContentEditableElement(element) || Boolean(_ExclTokenUtils.findContentEditableHost(element) !== element && _ExclTokenUtils.isContentEditableElement(_ExclTokenUtils.findContentEditableHost(element))))
+        : Boolean(element.isContentEditable || (element.closest && element.closest('[contenteditable="true"]')));
       const isSearchOrPrompt = elId === "search" ||
                                elId === "prompt-textarea" ||
                                getAttr("type") === "search" ||
                                getAttr("name") === "search_query" ||
                                getAttr("role") === "combobox" ||
-                               Boolean(element.isContentEditable) ||
-                               Boolean(element.closest && element.closest('[contenteditable="true"]'));
+                               hasCeHost;
       if (!isSearchOrPrompt) {
         return true;
       }
     }
 
     const autocomplete = (getAttr("autocomplete") || "").toLowerCase();
-    if (autocomplete.includes("password")) {
+    if (autocomplete.includes("password") || autocomplete.includes("one-time-code") || /\bcc-/.test(autocomplete)) {
       return true;
     }
 

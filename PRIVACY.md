@@ -14,7 +14,7 @@ SpaceFix is an offline, client-side browser extension. **We do not collect, stor
 - Keystrokes are processed solely in memory on your device to detect spacebar typos and perform atomic undos. Keystroke data is never recorded, logged, or transmitted anywhere.
 
 ### 3. Permissions Used
-- **`storage`**: Used exclusively to store your personal extension settings locally on your machine (such as whether auto-correct is toggled on/off, your custom website whitelist, and local correction counters). This data never leaves your device.
+- **`storage`**: Used exclusively to store your local extension preferences on your machine (global enabled toggle, custom word whitelist, paused sites, 2-undo learning counts, and local correction/undo counters). This data never leaves your device.
 
 ### 4. Remote Code & Network Activity
 - SpaceFix does not use remote code, external scripts, analytics, tracking pixels, or third-party advertising SDKs.

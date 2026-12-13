@@ -5,7 +5,7 @@
  * preventing high-frequency hijacking ('im' -> 'in', 'dont' -> 'done', 'ive' -> 'live').
  */
 
-const CONTRACTIONS_MAP = {
+const CONTRACTIONS_MAP = Object.freeze(Object.assign(Object.create(null), {
   "dont": "don't",
   "cant": "can't",
   "wont": "won't",
@@ -44,10 +44,9 @@ const CONTRACTIONS_MAP = {
   "hows": "how's",
   "theres": "there's",
   "heres": "here's",
-  "lets": "let's",
   "whos": "who's",
   "aint": "ain't"
-};
+}));
 
 // Universal export
 globalThis.SpaceFix = globalThis.SpaceFix || globalThis.SpellCorrector || {};

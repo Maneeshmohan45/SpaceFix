@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test &amp; Teach SpaceFix</title>
+  <link rel="stylesheet" href="playground.css">
+</head>
+<body>
+  <main class="pg-shell">
+    <header class="pg-header">
+      <div class="pg-brand">
+        <span class="pg-logo">⚡</span>
+        <div>
+          <h1>Test &amp; Teach SpaceFix</h1>
+          <p class="pg-subtitle">Practice fixing typos and teach SpaceFix your custom words.</p>
+        </div>
+      </div>
+      <div class="pg-engine-pill" id="pg-engine-status">Starting…</div>
+    </header>
+
+    <section class="pg-telemetry-strip" aria-label="Live Telemetry">
+      <div class="pg-metric">
+        <span class="pg-metric-label">Playground Fixes</span>
+        <span class="pg-metric-value" id="pg-stat-fixes">0</span>
+      </div>
+      <div class="pg-metric">
+        <span class="pg-metric-label">Playground Undos</span>
+        <span class="pg-metric-value" id="pg-stat-undos">0</span>
+      </div>
+      <div class="pg-metric">
+        <span class="pg-metric-label">Whitelisted Words</span>
+        <span class="pg-metric-value" id="pg-stat-whitelist">0</span>
+      </div>
+      <div class="pg-last-action-box">
+        <span class="pg-metric-label">Live Telemetry</span>
+        <span class="pg-last-action" id="pg-last-action">Type a typo and press Spacebar below.</span>
+      </div>
+    </section>
+
+    <div class="pg-layout">
+      <div class="pg-zones">
+        <section class="pg-card">
+          <h2>1. Standard Inputs</h2>
+          <p class="pg-hint">Try typing <code>Tommorow</code>, <code>speling.</code>, <code>friemd's</code>, <code>dont</code>, or <code>über</code> + Space.</p>
+          <div class="pg-field-group">
+            <label for="zone-input">Single-Line Input</label>
+            <input type="text" id="zone-input" placeholder="Type a typo + Space (e.g. teh, Tommorow)" autocomplete="off">
+          </div>
+          <div class="pg-field-group">
+            <label for="zone-textarea">Text Area</label>
+            <textarea id="zone-textarea" rows="3" placeholder="Type here, then press Backspace right after a fix to undo…"></textarea>
+          </div>
+        </section>
+
+        <section class="pg-card">
+          <h2>2. Embedded &amp; Shadow Fields</h2>
+          <p class="pg-hint">SpaceFix works cleanly inside isolated fields and embedded frames.</p>
+          <div class="pg-field-group">
+            <label>Shadow Input</label>
+            <div id="zone-shadow-host"></div>
+          </div>
+          <div class="pg-field-group">
+            <label for="zone-iframe">Embedded Frame</label>
+            <iframe id="zone-iframe" class="pg-iframe" src="iframe_box.html" title="Embedded Test Field"></iframe>
+          </div>
+        </section>
+
+        <section class="pg-card">
+          <h2>3. Protected Fields (Ignored)</h2>
+          <p class="pg-hint">SpaceFix never edits passwords, read-only boxes, or code inputs.</p>
+          <div class="pg-exclusions-grid">
+            <div class="pg-field-group">
+              <label for="zone-excl-password">Password</label>
+              <input type="password" id="zone-excl-password" placeholder="Ignored">
+            </div>
+            <div class="pg-field-group">
+              <label for="zone-excl-readonly">Read-Only</label>
+              <input type="text" id="zone-excl-readonly" value="teh" readonly>
+            </div>
+            <div class="pg-field-group">
+              <label for="zone-excl-numeric">Numbers Only</label>
+              <input type="text" id="zone-excl-numeric" inputmode="numeric" placeholder="Ignored">
+            </div>
+            <div class="pg-field-group">
+              <label for="zone-excl-otp">OTP Code</label>
+              <input type="text" id="zone-excl-otp" autocomplete="one-time-code" placeholder="Ignored">
+            </div>
+            <div class="pg-field-group">
+              <label for="zone-excl-spellcheck">Spellcheck Off</label>
+              <textarea id="zone-excl-spellcheck" rows="2" spellcheck="false" placeholder="Ignored"></textarea>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="pg-sidebar">
+        <section class="pg-card">
+          <h2>30-Second Guided Checklist</h2>
+          <ul class="pg-checklist" id="pg-checklist">
+            <li data-check="core_fix"><span class="pg-check-icon">○</span> Fix a typo + Space (e.g. <code>teh</code>, <code>Tommorow</code>)</li>
+            <li data-check="possessive_or_d2"><span class="pg-check-icon">○</span> Fix a contraction or possessive (<code>dont</code>, <code>friemd's</code>)</li>
+            <li data-check="backspace_undo"><span class="pg-check-icon">○</span> Press Backspace right after a fix to undo (<code>1/2</code>)</li>
+            <li data-check="auto_whitelist"><span class="pg-check-icon">○</span> Refresh page or use Embedded Frame and undo again to teach (<code>2/2</code>)</li>
+            <li data-check="rich_surface"><span class="pg-check-icon">○</span> Fix inside Shadow Input or Embedded Frame</li>
+            <li data-check="exclusion_guard"><span class="pg-check-icon">○</span> Type in any Protected Field to verify it is ignored</li>
+          </ul>
+        </section>
+
+        <section class="pg-card">
+          <h2>Teach SpaceFix</h2>
+          <p class="pg-hint">Saved custom words stay synced across tabs.</p>
+          <div class="pg-input-row">
+            <input type="text" id="pg-whitelist-input" placeholder="e.g. let's, customword" autocomplete="off">
+            <button type="button" id="pg-add-whitelist-btn">Teach</button>
+          </div>
+          <div class="pg-tag-list" id="pg-whitelist-tags"></div>
+
+          <h3 class="pg-subheading">Pending 2-Undo Learning (<code>1/2</code>)</h3>
+          <div class="pg-tag-list" id="pg-undo-counts-list"></div>
+        </section>
+
+        <section class="pg-card">
+          <h2>Recent Activity</h2>
+          <ul class="pg-event-log" id="pg-event-log"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="../content/engine/contractions.js"></script>
+  <script src="../content/engine/binary_index.js"></script>
+  <script src="../content/engine/dictionary.js"></script>
+  <script src="../content/engine/symspell.js"></script>
+  <script src="../content/engine/ranking.js"></script>
+  <script src="../content/dom/token_utils.js"></script>
+  <script src="../content/dom/exclusions.js"></script>
+  <script src="../content/dom/input_handler.js"></script>
+  <script src="../content/dom/content_editable.js"></script>
+  <script src="../content/undo_manager.js"></script>
+  <script src="../content/content_script.js"></script>
+  <script src="playground.js"></script>
+</body>
+</html>

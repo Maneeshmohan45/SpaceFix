@@ -149,9 +149,12 @@ class CandidateRanker {
 
     // 4. Confidence gating, selected by the winner's class
     if (win.distance === 2) {
-      if (orig.length <= 4 || isCapitalized || !top.sameFirst) return null;
-      if (freq < this.minDistance2Floor) return null;
-      if (margin < LOG10(this.minDistance2Ratio)) return null; // ambiguous
+      if (orig.length <= 4 || !top.sameFirst) return null;
+      if (isCapitalized) {
+        if (orig.length < 6 || freq < 2000000 || margin < LOG10(5.0)) return null;
+      } else {
+        if (freq < this.minDistance2Floor || margin < LOG10(this.minDistance2Ratio)) return null;
+      }
       return restore(win.word);
     }
 

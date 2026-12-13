@@ -116,13 +116,19 @@ def main():
         ),
     ]
     
-    # SCOWL Level 10-60 core files
+    # SCOWL Level 10-60 core files + verified proper-names, abbreviations & upper packs
     scowl_base = "https://raw.githubusercontent.com/rdeits/SCOWL-mirror/master/final"
-    scowl_sizes = ["10", "20", "35", "40", "50", "55", "60"]
-    scowl_categories = ["english-words", "american-words", "british-words"]
-    
-    for cat in scowl_categories:
-        for size in scowl_sizes:
+    scowl_packs = [
+        ("english-words", ("10", "20", "35", "40", "50", "55", "60")),
+        ("american-words", ("10", "20", "35", "40", "50", "55", "60")),
+        ("british-words", ("10", "20", "35", "40", "50", "55", "60")),
+        ("english-proper-names", ("35", "40", "50")),
+        ("english-abbreviations", ("10", "20", "35", "40", "50")),
+        ("english-upper", ("10", "35", "40", "50")),
+    ]
+
+    for cat, sizes in scowl_packs:
+        for size in sizes:
             filename = f"{cat}.{size}"
             url = f"{scowl_base}/{filename}"
             dest = os.path.join(root_dir, "data_pipeline", "raw_wordlists", "scowl", filename)
